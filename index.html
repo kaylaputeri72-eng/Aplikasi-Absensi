@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Absensi Online - SMAN 10 CIMAHI</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- jsPDF for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <!-- Crypto-JS for hashing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+
+    <style>
+        /* Custom styles for smoother transitions and feel */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .page {
+            display: none;
+        }
+        .page.active {
+            display: block;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .btn-primary {
+            @apply bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors duration-300;
+        }
+        .btn-secondary {
+            @apply bg-gray-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors duration-300;
+        }
+        .btn-danger {
+             @apply bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors duration-300;
+        }
+        .card {
+            @apply bg-white p-6 rounded-xl shadow-lg;
+        }
+        .input-field {
+            @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Login Page -->
+    <div id="login-page" class="page active flex items-center justify-center min-h-screen">
+        <div class="w-full max-w-md mx-auto fade-in">
+            <div class="card text-center">
+                <img src="https://placehold.co/100x100/003366/FFFFFF?text=LOGO" alt="Logo SMAN 10 Cimahi" class="mx-auto mb-4 rounded-full">
+                <h1 class="text-2xl font-bold text-gray-800">SMAN 10 CIMAHI</h1>
+                <p class="text-gray-500 mb-6">Aplikasi Absensi Online</p>
+                <div id="login-error" class="text-red-500 mb-4 text-sm hidden"></div>
+                <form id="login-form" class="space-y-4">
+                    <input type="text" id="username" placeholder="Username" class="input-field" required>
+                    <input type="password" id="password" placeholder="Password" class="input-field" required>
+                    <button type="submit" class="btn-primary w-full">
+                        <i class="fas fa-sign-in-alt mr-2"></i>Login
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application Container -->
+    <div id="app-container" class="page">
+        <header class="bg-white shadow-md p-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <img src="https://placehold.co/50x50/003366/FFFFFF?text=LOGO" alt="Logo SMAN 10 Cimahi" class="rounded-full">
+                <div>
+                    <h1 class="text-xl font-bold text-gray-800">SMAN 10 CIMAHI</h1>
+                    <p class="text-sm text-gray-500">Selamat datang, <span id="user-name" class="font-semibold"></span>!</p>
+                </div>
+            </div>
+            <button id="logout-button" class="btn-secondary">
+                <i class="fas fa-sign-out-alt mr-2"></i>Logout
+            </button>
+        </header>
+        
+        <main class="p-4 md:p-8">
+            <!-- Student Dashboard -->
+            <div id="student-dashboard" class="dashboard-content fade-in space-y-6" style="display: none;">
+                 <div class="card">
+                    <h2 class="text-2xl font-bold mb-4">Presensi Hari Ini</h2>
+                    <div id="checkin-notification" class="mb-4"></div>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <button id="checkin-hadir" class="btn-primary flex-1"><i class="fas fa-check-circle mr-2"></i>Check-in (Hadir)</button>
+                        <button id="checkin-izin" class="bg-yellow-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-yellow-600 flex-1"><i class="fas fa-envelope mr-2"></i>Ajukan Izin</button>
+                        <button id="checkin-sakit" class="bg-orange-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-orange-600 flex-1"><i class="fas fa-briefcase-medical mr-2"></i>Ajukan Sakit</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2 class="text-2xl font-bold mb-4">Riwayat Presensi</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="p-3">Tanggal</th>
+                                    <th class="p-3">Waktu</th>
+                                    <th class="p-3">Status</th>
+                                    <th class="p-3">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-history-table">
+                                <!-- Data akan diisi oleh JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Homeroom Teacher Dashboard -->
+            <div id="teacher-dashboard" class="dashboard-content fade-in space-y-6" style="display: none;">
+                <div class="card">
+                    <h2 class="text-2xl font-bold mb-4">Rekap Absensi Kelas <span id="teacher-class-name"></span></h2>
+                    <div class="flex flex-wrap gap-4 mb-4 items-center">
+                       <input type="month" id="filter-month" class="input-field w-auto">
+                        <button id="download-csv" class="btn-primary"><i class="fas fa-file-csv mr-2"></i>Unduh CSV</button>
+                        <button id="download-pdf" class="btn-primary"><i class="fas fa-file-pdf mr-2"></i>Unduh PDF</button>
+                    </div>
+                    <div id="teacher-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+                        <!-- Summary cards will be injected here -->
+                    </div>
+                    <div class="overflow-x-auto">
+                         <table class="w-full text-left" id="teacher-rekap-table-container">
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="p-3">Nama Siswa</th>
+                                    <th class="p-3">Tanggal</th>
+                                    <th class="p-3">Status</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="teacher-rekap-table">
+                                <!-- Data diisi JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Dashboard -->
+            <div id="admin-dashboard" class="dashboard-content fade-in space-y-8" style="display: none;">
+                <!-- Manage Students -->
+                <div class="card">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold">Manajemen Siswa</h2>
+                        <button id="add-student-btn" class="btn-primary"><i class="fas fa-plus mr-2"></i>Tambah Siswa</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="p-3">Username</th>
+                                    <th class="p-3">Nama</th>
+                                    <th class="p-3">Kelas</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-students-table">
+                                <!-- Data diisi JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <!-- Manage Teachers -->
+                 <div class="card">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold">Manajemen Wali Kelas</h2>
+                        <button id="add-teacher-btn" class="btn-primary"><i class="fas fa-plus mr-2"></i>Tambah Wali Kelas</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="p-3">Username</th>
+                                    <th class="p-3">Nama</th>
+                                    <th class="p-3">Wali Kelas</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-teachers-table">
+                                <!-- Data diisi JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for Forms -->
+    <div id="form-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-6 fade-in">
+            <div class="flex justify-between items-center mb-4">
+                 <h3 id="modal-title" class="text-xl font-bold">Modal Title</h3>
+                 <button id="close-modal-btn" class="text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <div id="modal-content">
+                <!-- Content will be injected by JavaScript -->
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // --- State Management & UI Elements ---
+    const pages = {
+        login: document.getElementById('login-page'),
+        app: document.getElementById('app-container'),
+    };
+    const dashboards = {
+        student: document.getElementById('student-dashboard'),
+        teacher: document.getElementById('teacher-dashboard'),
+        admin: document.getElementById('admin-dashboard'),
+    };
+    const loginForm = document.getElementById('login-form');
+    const logoutButton = document.getElementById('logout-button');
+    const loginError = document.getElementById('login-error');
+    const userNameSpan = document.getElementById('user-name');
+    const modal = document.getElementById('form-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalContent = document.getElementById('modal-content');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+    
+    // --- Data Simulation (using localStorage) ---
+    const SECRET_KEY = 'your-very-secret-jwt-key'; // In a real app, this should be on the server
+
+    function initializeData() {
+        // Hashing function using CryptoJS
+        const hashPassword = (password) => CryptoJS.SHA256(password).toString();
+
+        if (!localStorage.getItem('app_initialized')) {
+            const classes = [
+                { id: 1, name: '12 IPA 1' },
+                { id: 2, name: '12 IPS 2' },
+            ];
+
+            const users = [
+                // Admin
+                { id: 1, username: 'admin', password: hashPassword('admin123'), name: 'Admin Sekolah', role: 'admin' },
+                // Wali Kelas
+                { id: 2, username: 'walikelasA', password: hashPassword('guru123'), name: 'Budi Santoso', role: 'teacher', classId: 1 },
+                { id: 3, username: 'walikelasB', password: hashPassword('guru456'), name: 'Siti Aminah', role: 'teacher', classId: 2 },
+                // Siswa
+                { id: 4, username: 'siswaA1', password: hashPassword('siswa123'), name: 'Ahmad Subarjo', role: 'student', classId: 1 },
+                { id: 5, username: 'siswaA2', password: hashPassword('siswa123'), name: 'Citra Lestari', role: 'student', classId: 1 },
+                { id: 6, username: 'siswaB1', password: hashPassword('siswa456'), name: 'Doni Firmansyah', role: 'student', classId: 2 },
+                { id: 7, username: 'siswaB2', password: hashPassword('siswa456'), name: 'Eka Putri', role: 'student', classId: 2 },
+            ];
+            
+            const attendance = [
+                {id: 1, studentId: 4, date: '2025-10-06', time: '07:05:10', status: 'Hadir', reason: '', location: '{"lat":-6.87,"lon":107.59}'},
+                {id: 2, studentId: 5, date: '2025-10-06', time: '07:01:20', status: 'Hadir', reason: '', location: '{"lat":-6.87,"lon":107.59}'},
+                {id: 3, studentId: 4, date: '2025-10-07', time: '07:00:15', status: 'Sakit', reason: 'Demam', location: ''},
+            ];
+
+            localStorage.setItem('classes', JSON.stringify(classes));
+            localStorage.setItem('users', JSON.stringify(users));
+            localStorage.setItem('attendance', JSON.stringify(attendance));
+            localStorage.setItem('app_initialized', 'true');
+        }
+    }
+
+    // --- Helper Functions for Data ---
+    const getFromStorage = (key) => JSON.parse(localStorage.getItem(key)) || [];
+    const saveToStorage = (key, data) => localStorage.setItem(key, JSON.stringify(data));
+    const findUserByUsername = (username) => getFromStorage('users').find(u => u.username === username);
+    const findClassById = (id) => getFromStorage('classes').find(c => c.id === id);
+
+    // --- Authentication ---
+    function createToken(payload) {
+        const header = { alg: 'HS256', typ: 'JWT' };
+        const encodedHeader = btoa(JSON.stringify(header));
+        const encodedPayload = btoa(JSON.stringify(payload));
+        // In a real JWT, this signature would be created with a secret key server-side
+        const signature = CryptoJS.HmacSHA256(encodedHeader + '.' + encodedPayload, SECRET_KEY).toString();
+        return `${encodedHeader}.${encodedPayload}.${btoa(signature)}`;
+    }
+
+    function verifyToken(token) {
+        try {
+            const [encodedHeader, encodedPayload, encodedSignature] = token.split('.');
+            const signature = atob(encodedSignature);
+            const expectedSignature = CryptoJS.HmacSHA256(encodedHeader + '.' + encodedPayload, SECRET_KEY).toString();
+
+            if (signature === expectedSignature) {
+                return JSON.parse(atob(encodedPayload));
+            }
+            return null;
+        } catch (e) {
+            return null;
+        }
+    }
+    
+    function sessionLogin(user) {
+        const tokenPayload = {
+            id: user.id,
+            username: user.username,
+            role: user.role,
+            name: user.name,
+            exp: Date.now() + (8 * 60 * 60 * 1000) // 8 hours expiry
+        };
+        const token = createToken(tokenPayload);
+        localStorage.setItem('session_token', token);
+        navigateToDashboard(user);
+    }
+
+    function sessionLogout() {
+        localStorage.removeItem('session_token');
+        showPage('login');
+    }
+
+    function checkSession() {
+        const token = localStorage.getItem('session_token');
+        if (token) {
+            const payload = verifyToken(token);
+            if (payload && payload.exp > Date.now()) {
+                const users = getFromStorage('users');
+                const currentUser = users.find(u => u.id === payload.id);
+                if(currentUser) navigateToDashboard(currentUser);
+            } else {
+                sessionLogout();
+            }
+        }
+    }
+    
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const user = findUserByUsername(username);
+
+        if (user && user.password === CryptoJS.SHA256(password).toString()) {
+            sessionLogin(user);
+        } else {
+            loginError.textContent = 'Username atau password salah.';
+            loginError.classList.remove('hidden');
+        }
+    });
+
+    logoutButton.addEventListener('click', sessionLogout);
+    
+    // --- Navigation & UI ---
+    function showPage(pageName) {
+        Object.values(pages).forEach(p => p.classList.remove('active'));
+        pages[pageName].classList.add('active');
+        if (pageName === 'login') {
+            Object.values(dashboards).forEach(d => d.style.display = 'none');
+        }
+    }
+
+    function navigateToDashboard(user) {
+        showPage('app');
+        userNameSpan.textContent = user.name;
+        Object.values(dashboards).forEach(d => d.style.display = 'none');
+        switch (user.role) {
+            case 'student':
+                dashboards.student.style.display = 'block';
+                loadStudentDashboard(user);
+                break;
+            case 'teacher':
+                dashboards.teacher.style.display = 'block';
+                loadTeacherDashboard(user);
+                break;
+            case 'admin':
+                dashboards.admin.style.display = 'block';
+                loadAdminDashboard();
+                break;
+        }
+    }
+    
+    function openModal(title, contentHTML) {
+        modalTitle.textContent = title;
+        modalContent.innerHTML = contentHTML;
+        modal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+        modal.classList.add('hidden');
+        modalContent.innerHTML = '';
+    }
+    closeModalBtn.addEventListener('click', closeModal);
+
+    // --- Student Dashboard ---
+    function loadStudentDashboard(user) {
+        const attendance = getFromStorage('attendance');
+        const today = new Date().toISOString().split('T')[0];
+        const hasCheckedInToday = attendance.some(a => a.studentId === user.id && a.date === today);
+        
+        const notificationDiv = document.getElementById('checkin-notification');
+        if (hasCheckedInToday) {
+            notificationDiv.innerHTML = `<div class="bg-green-100 border-l-4 border-green-500 text-green-700 p-4" role="alert"><p class="font-bold">Anda sudah melakukan presensi hari ini.</p></div>`;
+            document.getElementById('checkin-hadir').disabled = true;
+            document.getElementById('checkin-izin').disabled = true;
+            document.getElementById('checkin-sakit').disabled = true;
+        } else {
+            notificationDiv.innerHTML = ``;
+            document.getElementById('checkin-hadir').disabled = false;
+            document.getElementById('checkin-izin').disabled = false;
+            document.getElementById('checkin-sakit').disabled = false;
+        }
+
+        const historyTable = document.getElementById('student-history-table');
+        const userHistory = attendance.filter(a => a.studentId === user.id).sort((a, b) => new Date(b.date) - new Date(a.date));
+        historyTable.innerHTML = userHistory.map(rec => `
+            <tr class="border-b">
+                <td class="p-3">${rec.date}</td>
+                <td class="p-3">${rec.time}</td>
+                <td class="p-3"><span class="px-2 py-1 font-semibold leading-tight text-xs rounded-full ${getStatusColor(rec.status)}">${rec.status}</span></td>
+                <td class="p-3">${rec.reason || '-'}</td>
+            </tr>
+        `).join('');
+    }
+
+    function handleCheckIn(status, reason = '') {
+        const token = localStorage.getItem('session_token');
+        if (!token) return;
+        const user = verifyToken(token);
+
+        navigator.geolocation.getCurrentPosition(position => {
+            const location = {
+                lat: position.coords.latitude,
+                lon: position.coords.longitude
+            };
+            saveAttendance(user.id, status, reason, JSON.stringify(location));
+        }, (error) => {
+            console.warn("GPS tidak diizinkan, melanjutkan tanpa lokasi.");
+            saveAttendance(user.id, status, reason, '');
+        });
+    }
+
+    function saveAttendance(studentId, status, reason, location) {
+        const attendance = getFromStorage('attendance');
+        const now = new Date();
+        const newRecord = {
+            id: Date.now(),
+            studentId,
+            date: now.toISOString().split('T')[0],
+            time: now.toTimeString().split(' ')[0],
+            status,
+            reason,
+            location
+        };
+        attendance.push(newRecord);
+        saveToStorage('attendance', attendance);
+        const user = getFromStorage('users').find(u => u.id === studentId);
+        loadStudentDashboard(user);
+    }
+    
+    document.getElementById('checkin-hadir').addEventListener('click', () => handleCheckIn('Hadir'));
+    document.getElementById('checkin-izin').addEventListener('click', () => {
+        openModal('Ajukan Izin', `
+            <form id="izin-form">
+                <textarea id="izin-reason" class="input-field" placeholder="Tuliskan alasan izin..." required></textarea>
+                <button type="submit" class="btn-primary w-full mt-4">Kirim</button>
+            </form>
+        `);
+        document.getElementById('izin-form').onsubmit = (e) => {
+            e.preventDefault();
+            const reason = document.getElementById('izin-reason').value;
+            handleCheckIn('Izin', reason);
+            closeModal();
+        };
+    });
+     document.getElementById('checkin-sakit').addEventListener('click', () => {
+        openModal('Ajukan Sakit', `
+            <form id="sakit-form">
+                <textarea id="sakit-reason" class="input-field" placeholder="Tuliskan keterangan sakit..." required></textarea>
+                <button type="submit" class="btn-primary w-full mt-4">Kirim</button>
+            </form>
+        `);
+        document.getElementById('sakit-form').onsubmit = (e) => {
+            e.preventDefault();
+            const reason = document.getElementById('sakit-reason').value;
+            handleCheckIn('Sakit', reason);
+            closeModal();
+        };
+    });
+
+
+    // --- Teacher Dashboard ---
+    function loadTeacherDashboard(user) {
+        const className = findClassById(user.classId)?.name || 'N/A';
+        document.getElementById('teacher-class-name').textContent = className;
+        document.getElementById('filter-month').valueAsDate = new Date();
+        renderTeacherTable(user.classId);
+
+        document.getElementById('filter-month').onchange = () => renderTeacherTable(user.classId);
+        document.getElementById('download-csv').onclick = () => downloadCSV(user.classId);
+        document.getElementById('download-pdf').onclick = () => downloadPDF(user.classId);
+    }
+    
+    function renderTeacherTable(classId, filterMonth = null) {
+        const tableBody = document.getElementById('teacher-rekap-table');
+        const users = getFromStorage('users');
+        const studentsInClass = users.filter(u => u.role === 'student' && u.classId === classId);
+        let attendance = getFromStorage('attendance');
+
+        const currentFilter = document.getElementById('filter-month').value;
+        if (currentFilter) {
+            attendance = attendance.filter(a => a.date.startsWith(currentFilter));
+        }
+
+        const studentAttendance = studentsInClass.flatMap(student => {
+            return attendance.filter(a => a.studentId === student.id).map(att => ({...att, studentName: student.name}));
+        }).sort((a,b) => new Date(b.date) - new Date(a.date));
+
+        const summary = { hadir: 0, sakit: 0, izin: 0, alfa: 0 };
+        studentAttendance.forEach(rec => {
+            if (rec.status === 'Hadir') summary.hadir++;
+            else if (rec.status === 'Sakit') summary.sakit++;
+            else if (rec.status === 'Izin') summary.izin++;
+            else if (rec.status === 'Alfa') summary.alfa++;
+        });
+
+        const summaryContainer = document.getElementById('teacher-summary');
+        summaryContainer.innerHTML = `
+            <div class="p-4 rounded-lg bg-green-100 text-green-800">
+                <div class="font-bold text-2xl">${summary.hadir}</div>
+                <div>Hadir</div>
+            </div>
+            <div class="p-4 rounded-lg bg-orange-100 text-orange-800">
+                <div class="font-bold text-2xl">${summary.sakit}</div>
+                <div>Sakit</div>
+            </div>
+            <div class="p-4 rounded-lg bg-yellow-100 text-yellow-800">
+                <div class="font-bold text-2xl">${summary.izin}</div>
+                <div>Izin</div>
+            </div>
+            <div class="p-4 rounded-lg bg-red-100 text-red-800">
+                <div class="font-bold text-2xl">${summary.alfa}</div>
+                <div>Alfa</div>
+            </div>
+        `;
+
+        tableBody.innerHTML = studentAttendance.map(rec => `
+             <tr class="border-b">
+                <td class="p-3">${rec.studentName}</td>
+                <td class="p-3">${rec.date}</td>
+                <td class="p-3"><span class="px-2 py-1 font-semibold leading-tight text-xs rounded-full ${getStatusColor(rec.status)}">${rec.status}</span></td>
+                <td class="p-3">
+                    <button class="text-blue-500 hover:underline" onclick="editAttendance(${rec.id})">Edit</button>
+                </td>
+            </tr>
+        `).join('');
+
+        if(studentAttendance.length === 0) {
+            tableBody.innerHTML = `<tr><td colspan="4" class="text-center p-4">Tidak ada data absensi untuk bulan ini.</td></tr>`
+        }
+    }
+    
+    window.editAttendance = (attendanceId) => {
+        let attendance = getFromStorage('attendance');
+        const record = attendance.find(a => a.id === attendanceId);
+        if(!record) return;
+
+        openModal('Edit Status Kehadiran', `
+            <form id="edit-attendance-form">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block mb-1">Status</label>
+                        <select id="edit-status" class="input-field">
+                            <option value="Hadir" ${record.status === 'Hadir' ? 'selected' : ''}>Hadir</option>
+                            <option value="Izin" ${record.status === 'Izin' ? 'selected' : ''}>Izin</option>
+                            <option value="Sakit" ${record.status === 'Sakit' ? 'selected' : ''}>Sakit</option>
+                            <option value="Alfa" ${record.status === 'Alfa' ? 'selected' : ''}>Alfa</option>
+                        </select>
+                    </div>
+                     <div>
+                        <label class="block mb-1">Keterangan</label>
+                        <input type="text" id="edit-reason" class="input-field" value="${record.reason || ''}">
+                    </div>
+                </div>
+                <button type="submit" class="btn-primary w-full mt-4">Simpan</button>
+            </form>
+        `);
+        
+        document.getElementById('edit-attendance-form').onsubmit = (e) => {
+            e.preventDefault();
+            const newStatus = document.getElementById('edit-status').value;
+            const newReason = document.getElementById('edit-reason').value;
+            const recordIndex = attendance.findIndex(a => a.id === attendanceId);
+            attendance[recordIndex].status = newStatus;
+            attendance[recordIndex].reason = newReason;
+            saveToStorage('attendance', attendance);
+            closeModal();
+            const user = verifyToken(localStorage.getItem('session_token'));
+            const fullUser = findUserByUsername(user.username);
+            renderTeacherTable(fullUser.classId);
+        };
+    };
+
+    function getFilteredAttendanceData(classId) {
+        const users = getFromStorage('users');
+        const studentsInClass = users.filter(u => u.role === 'student' && u.classId === classId);
+        let attendance = getFromStorage('attendance');
+
+        const currentFilter = document.getElementById('filter-month').value;
+        if (currentFilter) {
+            attendance = attendance.filter(a => a.date.startsWith(currentFilter));
+        }
+
+        return studentsInClass.flatMap(student => {
+            return attendance.filter(a => a.studentId === student.id).map(att => ({
+                studentName: student.name,
+                date: att.date,
+                time: att.time,
+                status: att.status,
+                reason: att.reason || '-'
+            }));
+        }).sort((a,b) => new Date(b.date) - new Date(a.date));
+    }
+
+    function downloadCSV(classId) {
+        const data = getFilteredAttendanceData(classId);
+        if (data.length === 0) { alert('Tidak ada data untuk diunduh.'); return; }
+        
+        const headers = "Nama Siswa,Tanggal,Waktu,Status,Keterangan";
+        const csvContent = "data:text/csv;charset=utf-8," 
+            + headers + "\n"
+            + data.map(row => `${row.studentName},${row.date},${row.time},${row.status},"${row.reason}"`).join("\n");
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `laporan_absensi_${document.getElementById('filter-month').value}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+    
+    function downloadPDF(classId) {
+        const { jsPDF } = window.jspdf;
+        const data = getFilteredAttendanceData(classId);
+        if (data.length === 0) { alert('Tidak ada data untuk diunduh.'); return; }
+
+        const doc = new jsPDF();
+        const className = findClassById(classId)?.name;
+        doc.text(`Laporan Absensi Kelas ${className}`, 14, 16);
+        doc.text(`Bulan: ${document.getElementById('filter-month').value}`, 14, 22);
+
+        doc.autoTable({
+            startY: 30,
+            head: [['Nama Siswa', 'Tanggal', 'Waktu', 'Status', 'Keterangan']],
+            body: data.map(row => [row.studentName, row.date, row.time, row.status, row.reason]),
+        });
+
+        doc.save(`laporan_absensi_${document.getElementById('filter-month').value}.pdf`);
+    }
+
+    // --- Admin Dashboard ---
+    function loadAdminDashboard() {
+        renderAdminStudentsTable();
+        renderAdminTeachersTable();
+    }
+    
+    function renderAdminStudentsTable() {
+        const users = getFromStorage('users');
+        const classes = getFromStorage('classes');
+        const students = users.filter(u => u.role === 'student');
+        const tableBody = document.getElementById('admin-students-table');
+        tableBody.innerHTML = students.map(s => `
+            <tr class="border-b">
+                <td class="p-3">${s.username}</td>
+                <td class="p-3">${s.name}</td>
+                <td class="p-3">${findClassById(s.classId)?.name || 'N/A'}</td>
+                <td class="p-3 space-x-2">
+                    <button class="text-blue-500 hover:underline" onclick="editUser(${s.id})">Edit</button>
+                    <button class="text-red-500 hover:underline" onclick="deleteUser(${s.id})">Hapus</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function renderAdminTeachersTable() {
+        const users = getFromStorage('users');
+        const classes = getFromStorage('classes');
+        const teachers = users.filter(u => u.role === 'teacher');
+        const tableBody = document.getElementById('admin-teachers-table');
+        tableBody.innerHTML = teachers.map(t => `
+            <tr class="border-b">
+                <td class="p-3">${t.username}</td>
+                <td class="p-3">${t.name}</td>
+                <td class="p-3">${findClassById(t.classId)?.name || 'N/A'}</td>
+                <td class="p-3 space-x-2">
+                    <button class="text-blue-500 hover:underline" onclick="editUser(${t.id})">Edit</button>
+                    <button class="text-red-500 hover:underline" onclick="deleteUser(${t.id})">Hapus</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('add-student-btn').addEventListener('click', () => showUserForm('student'));
+    document.getElementById('add-teacher-btn').addEventListener('click', () => showUserForm('teacher'));
+
+    function showUserForm(role, userId = null) {
+        const users = getFromStorage('users');
+        const user = userId ? users.find(u => u.id === userId) : null;
+        const title = `${user ? 'Edit' : 'Tambah'} ${role === 'student' ? 'Siswa' : 'Wali Kelas'}`;
+        
+        const classes = getFromStorage('classes');
+        const classOptions = classes.map(c => `<option value="${c.id}" ${user && user.classId === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+
+        const formHTML = `
+            <form id="user-form" class="space-y-4">
+                <input type="hidden" id="user-id" value="${user?.id || ''}">
+                <input type="hidden" id="user-role" value="${role}">
+                <div>
+                    <label for="user-form-username" class="block mb-1">Username</label>
+                    <input type="text" id="user-form-username" class="input-field" value="${user?.username || ''}" required>
+                </div>
+                 <div>
+                    <label for="user-form-name" class="block mb-1">Nama Lengkap</label>
+                    <input type="text" id="user-form-name" class="input-field" value="${user?.name || ''}" required>
+                </div>
+                <div>
+                    <label for="user-form-password" class="block mb-1">Password ${user ? '(Kosongkan jika tidak ingin diubah)' : ''}</label>
+                    <input type="password" id="user-form-password" class="input-field" ${!user ? 'required' : ''}>
+                </div>
+                <div>
+                    <label for="user-form-class" class="block mb-1">Kelas</label>
+                    <select id="user-form-class" class="input-field" required>
+                        <option value="">Pilih Kelas</option>
+                        ${classOptions}
+                    </select>
+                </div>
+                <button type="submit" class="btn-primary w-full mt-4">Simpan</button>
+            </form>
+        `;
+        openModal(title, formHTML);
+
+        document.getElementById('user-form').onsubmit = saveUser;
+    }
+
+    function saveUser(e) {
+        e.preventDefault();
+        let users = getFromStorage('users');
+        const userId = document.getElementById('user-id').value;
+        const role = document.getElementById('user-role').value;
+        const username = document.getElementById('user-form-username').value;
+        const name = document.getElementById('user-form-name').value;
+        const password = document.getElementById('user-form-password').value;
+        const classId = parseInt(document.getElementById('user-form-class').value, 10);
+        
+        if (userId) { // Edit
+            const userIndex = users.findIndex(u => u.id == userId);
+            users[userIndex] = {
+                ...users[userIndex],
+                username, name, classId
+            };
+            if(password) {
+                users[userIndex].password = CryptoJS.SHA256(password).toString();
+            }
+        } else { // Add
+             if (findUserByUsername(username)) {
+                alert('Username sudah digunakan!');
+                return;
+            }
+            const newUser = {
+                id: Date.now(),
+                username,
+                password: CryptoJS.SHA256(password).toString(),
+                name,
+                role,
+                classId
+            };
+            users.push(newUser);
+        }
+
+        saveToStorage('users', users);
+        closeModal();
+        loadAdminDashboard();
+    }
+    
+    window.editUser = (userId) => {
+        const users = getFromStorage('users');
+        const user = users.find(u => u.id === userId);
+        if(user) showUserForm(user.role, userId);
+    };
+
+    window.deleteUser = (userId) => {
+        if (confirm('Apakah Anda yakin ingin menghapus pengguna ini?')) {
+            let users = getFromStorage('users');
+            users = users.filter(u => u.id !== userId);
+            saveToStorage('users', users);
+            loadAdminDashboard();
+        }
+    };
+    
+    // --- General Helper ---
+    function getStatusColor(status) {
+        switch (status) {
+            case 'Hadir': return 'bg-green-100 text-green-800';
+            case 'Izin': return 'bg-yellow-100 text-yellow-800';
+            case 'Sakit': return 'bg-orange-100 text-orange-800';
+            case 'Alfa': return 'bg-red-100 text-red-800';
+            default: return 'bg-gray-100 text-gray-800';
+        }
+    }
+
+    // --- App Initialization ---
+    initializeData();
+    checkSession();
+});
+</script>
+
+</body>
+</html>
+
